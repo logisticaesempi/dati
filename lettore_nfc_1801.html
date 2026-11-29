@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lettore NFC - Google Sheets</title>
+<style>
+  body { font-family: sans-serif; max-width: 480px; margin: 2rem auto; padding: 0 1rem; }
+  button { font-size: 1.1rem; padding: .8rem 1.2rem; width: 100%; }
+  #log { margin-top: 1rem; font-family: monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h2>Lettura tag NFC</h2>
+<button id="avvia">Avvia lettura</button>
+<div id="log"></div>
+
+<script>
+// INCOLLA QUI l'URL dell'app web di Apps Script (termina con /exec)
+const URL_SHEET = 'https://script.google.com/macros/s/AKfycbwvyNcM2u6hGZqslr1Z1RQBlvEErngOMw5BLiy5oZ1Hw0F4tbMzwP9TFQORZMXDof4V4Q/exec';
+
+const log = t => document.getElementById('log').textContent = t + '\n' + document.getElementById('log').textContent;
+
+document.getElementById('avvia').onclick = async () => {
+  if (!('NDEFReader' in window)) { log('Web NFC non supportato: usare Chrome su Android.'); return; }
+  try {
+    const lettore = new NDEFReader();
+    await lettore.scan();
+    log('In ascolto: avvicina un tag...');
+    lettore.onreading = async ev => {
+      let testo = '';
+      for (const rec of ev.message.records) {
+        if (rec.recordType === 'text') {
+          testo = new TextDecoder(rec.encoding || 'utf-8').decode(rec.data);
+        }
+      }
+      const uid = ev.serialNumber.replace(/:/g, '').toUpperCase();
+      try {
+        await fetch(URL_SHEET, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify({ uid, testo })
+        });
+        log('Inviato: ' + uid + ' ' + testo);
+      } catch (e) { log('Errore invio: ' + e); }
+    };
+  } catch (e) { log('Errore: ' + e); }
+};
+</script>
+</body>
+</html>
