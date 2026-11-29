@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lettore NFC v6</title>
+<style>
+  body { font-family: sans-serif; max-width: 480px; margin: 1.5rem auto; padding: 0 1rem; }
+  input, button { font-size: 1.05rem; padding: .7rem; width: 100%; box-sizing: border-box; margin-bottom: .6rem; }
+  #stato { margin-bottom: 1rem; line-height: 1.5; white-space: pre-line; }
+  #log { font-family: monospace; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<h2>Lettore NFC v6</h2>
+<div id="stato">Stato JavaScript: NON ATTIVO</div>
+
+<label for="url">URL Apps Script (termina con /exec)</label>
+<input id="url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+<button id="salva" type="button">1. Salva URL</button>
+<button id="prova" type="button">2. Test invio (dati di prova)</button>
+<button id="avvia" type="button">3. Avvia lettura NFC</button>
+
+<div id="log"></div>
+
+<script>
+var CAMPI = ['Fornitore', 'Articolo', 'Descrizione', 'Lotto', 'Scadenza', 'Area', 'SSCC'];
+
+var logEl = document.getElementById('log');
+var urlEl = document.getElementById('url');
+function log(t) { logEl.textContent = t + '\n' + logEl.textContent; }
+
+document.getElementById('stato').textContent =
+  'Stato JavaScript: ATTIVO\n' +
+  'HTTPS: ' + (window.isSecureContext ? 'si' : 'NO (Web NFC non funziona)') + '\n' +
+  'Web NFC: ' + (('NDEFReader' in window) ? 'disponibile' : 'NON disponibile (usare Chrome su Android)');
+
+try { urlEl.value = localStorage.getItem('urlSheet') || ''; } catch (e) {}
+
+function urlValido() {
+  var u = urlEl.value.trim();
+  return u.indexOf('https://script.google.com/') === 0 && u.slice(-5) === '/exec';
+}
+
+// Riconosce i campi nel testo del tag. Formati accettati, anche misti:
+//   un record di testo per campo:   "Lotto: L123"  /  "Lotto=L123"  /  "Lotto L123"
+//   un solo record con separatori:  "Fornitore: ACME | Articolo: A1 | Lotto: L123"
+// Separatori fra campi: a capo, "|" oppure ";"
+function analizza(testo) {
+  var r = {};
+  var parti = testo.split(/\r?\n|\||;/);
+  for (var i = 0; i < parti.length; i++) {
+    var parte = parti[i].trim();
+    if (!parte) continue;
+    for (var c = 0; c < CAMPI.length; c++) {
+      var re = new RegExp('^' + CAMPI[c] + '(?:\\s*[:=\\-]\\s*|\\s+)(.*)$', 'i');
+      var m = parte.match(re);
+      if (m) { r[CAMPI[c].toLowerCase()] = m[1].trim(); break; }
+    }
+  }
+  return r;
+}
+
+// Se nel tag NON compaiono i nomi dei campi, li assegna per posizione, in questo ordine:
+// 1 Fornitore, 2 Articolo, 3 Descrizione, 4 Lotto, 5 Scadenza, 6 Area, 7 SSCC
+function analizzaTesti(testi) {
+  var campi = analizza(testi.join('\n'));
+  if (Object.keys(campi).length === 0) {
+    var voci = testi.length > 1 ? testi : testi.join('').split(/\r?\n|\||;/);
+    for (var i = 0; i < voci.length && i < CAMPI.length; i++) {
+      campi[CAMPI[i].toLowerCase()] = voci[i].trim();
+    }
+  }
+  return campi;
+}
+
+function invia(uid, campi, raw) {
+  var q = '?uid=' + encodeURIComponent(uid) + '&raw=' + encodeURIComponent(raw);
+  for (var k in campi) { q += '&' + k + '=' + encodeURIComponent(campi[k]); }
+  var completo = urlEl.value.trim() + q;
+  log('Richiesta: ' + completo);
+  var img = new Image();
+  img.onload = img.onerror = function () { log('Richiesta consegnata: controlla il foglio'); };
+  img.src = completo;
+}
+
+document.getElementById('salva').onclick = function () {
+  if (!urlValido()) { log('URL NON VALIDO: deve iniziare con https://script.google.com/ e finire con /exec'); return; }
+  try { localStorage.setItem('urlSheet', urlEl.value.trim()); } catch (e) {}
+  log('URL salvato');
+};
+
+document.getElementById('prova').onclick = function () {
+  if (!urlValido()) { log('URL NON VALIDO: deve iniziare con https://script.google.com/ e finire con /exec'); return; }
+  invia('TESTPAGINA', {
+    fornitore: 'ACME', articolo: 'A100', descrizione: 'Prova da pagina',
+    lotto: 'L2026', scadenza: '31/12/2027', area: 'A1', sscc: '123456789012345678'
+  }, 'test da pagina');
+};
+
+document.getElementById('avvia').onclick = function () {
+  if (!urlValido()) { log('URL NON VALIDO: deve iniziare con https://script.google.com/ e finire con /exec'); return; }
+  if (!('NDEFReader' in window)) { log('Web NFC non supportato: usare Chrome su Android, pagina in HTTPS.'); return; }
+  log('Avvio lettura: se Chrome chiede il permesso NFC, toccare Consenti...');
+  var lettore = new NDEFReader();
+  lettore.onreadingerror = function () { log('Tag rilevato ma non leggibile'); };
+  lettore.onreading = function (ev) {
+    var testi = [];
+    for (var i = 0; i < ev.message.records.length; i++) {
+      var rec = ev.message.records[i];
+      if (rec.recordType === 'text') {
+        testi.push(new TextDecoder(rec.encoding || 'utf-8').decode(rec.data));
+      }
+    }
+    var raw = testi.join('\n');
+    var campi = analizzaTesti(testi);
+    var uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase();
+    if (!uid) uid = 'SENZA_UID';
+    log('Letto: uid=' + uid + '\nCampi riconosciuti: ' + JSON.stringify(campi) + '\nTesto grezzo: ' + raw.replace(/\n/g, ' / '));
+    invia(uid, campi, raw);
+  };
+  lettore.scan().then(function () {
+    log('In ascolto: avvicina un tag...');
+  }).catch(function (e) { log('Errore NFC: ' + e); });
+};
+</script>
+</body>
+</html>
