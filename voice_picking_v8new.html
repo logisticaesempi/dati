@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice picking - esercitazione v8</title>
+<style>
+  :root {
+    --fondo: #eef1f4;
+    --carta: #ffffff;
+    --testo: #1b2430;
+    --tenue: #5b6775;
+    --bordo: #b9c2cc;
+    --attesa: #1f3a5f;
+    --ok: #2e7d32;
+    --ko: #c62828;
+    --avviso: #e0a100;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Roboto, Arial, sans-serif; background: var(--fondo); color: var(--testo);
+         max-width: 520px; margin: 0 auto; padding: 1rem; }
+  h2 { margin: .2rem 0 .8rem; font-size: 1.25rem; }
+  input, button, select { font-size: 1.05rem; padding: .7rem; width: 100%; margin-bottom: .55rem;
+         border: 1px solid var(--bordo); border-radius: 6px; background: var(--carta); color: var(--testo); }
+  button { background: var(--attesa); color: #fff; border: 0; font-weight: 600; cursor: pointer; }
+  button.sec { background: var(--carta); color: var(--attesa); border: 1px solid var(--attesa); }
+  button.warn { background: var(--avviso); color: #1b2430; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--avviso); outline-offset: 2px; }
+  label { display: block; font-size: .85rem; color: var(--tenue); margin: .4rem 0 .15rem; }
+  .riga2 { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+  details { background: var(--carta); border: 1px solid var(--bordo); border-radius: 6px; padding: .6rem .8rem; margin-bottom: .8rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  #stato { font-size: .85rem; line-height: 1.5; white-space: pre-line; color: var(--tenue); margin: .5rem 0; }
+
+  #avanz { font-size: .95rem; color: var(--tenue); margin: .6rem 0 .3rem; }
+  #istr { background: var(--attesa); color: #fff; border-radius: 8px; padding: 1.1rem 1rem; min-height: 7.5rem;
+          font-size: 1.45rem; line-height: 1.3; font-weight: 600; transition: background .2s; }
+  #istr.ok { background: var(--ok); }
+  #istr.ko { background: var(--ko); }
+  #istr small { display: block; font-weight: 400; font-size: .95rem; margin-top: .5rem; opacity: .9; }
+
+  table { width: 100%; border-collapse: collapse; margin: .8rem 0; background: var(--carta); table-layout: fixed; }
+  td { border: 1px solid var(--bordo); padding: .5rem; vertical-align: top; word-break: break-word; }
+  td small { display: block; color: var(--tenue); font-size: .75rem; }
+  td b { font-size: 1.15rem; }
+
+  #quantita { margin-top: .4rem; }
+  #riepilogo { background: var(--carta); border: 2px solid var(--attesa); border-radius: 8px; padding: .8rem 1rem; margin: .8rem 0; display: none; }
+  #riepilogo b { font-size: 1.1rem; }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; white-space: pre-wrap; word-break: break-all; color: var(--tenue); }
+  @media (prefers-reduced-motion: reduce) { #istr { transition: none; } }
+</style>
+</head>
+<body>
+<h2>Voice picking - esercitazione</h2>
+
+<details>
+  <summary>Impostazioni</summary>
+  <label for="url">URL Apps Script (termina con /exec)</label>
+  <input id="url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+  <button id="salva" type="button" class="sec">Salva URL</button>
+  <div class="riga2">
+    <div>
+      <label for="velocita">Velocità voce</label>
+      <select id="velocita">
+        <option value="0.8">Lenta</option>
+        <option value="1" selected>Normale</option>
+        <option value="1.2">Veloce</option>
+      </select>
+    </div>
+    <div>
+      <label for="mostra">Dati a schermo</label>
+      <select id="mostra">
+        <option value="1" selected>Mostra</option>
+        <option value="0">Nascondi (solo voce)</option>
+      </select>
+    </div>
+  </div>
+  <div id="stato">Stato JavaScript: NON ATTIVO</div>
+</details>
+
+<label for="allievo">Nome allievo</label>
+<input id="allievo" type="text" placeholder="Nome e cognome" autocomplete="off">
+<button id="avvia" type="button">Avvia turno</button>
+
+<div id="avanz">Turno non avviato</div>
+<div id="istr">Premi Avvia turno per ricevere la prima missione.</div>
+<div id="scheda"></div>
+
+<div id="qta" style="display:none">
+  <label for="quantita">Quantità prelevata</label>
+  <input id="quantita" type="number" inputmode="numeric" min="0" placeholder="Digita la quantità">
+  <div class="riga2">
+    <button id="confQta" type="button">Conferma quantità</button>
+    <button id="dettaQta" type="button" class="sec">Detta quantità</button>
+  </div>
+</div>
+
+<div class="riga2">
+  <button id="ripeti" type="button" class="sec" disabled>Ripeti istruzione</button>
+  <button id="anomalia" type="button" class="warn" disabled>Merce mancante</button>
+</div>
+
+<details>
+  <summary>Simulatore tag (senza NFC)</summary>
+  <label for="simtag">Contenuto del tag</label>
+  <input id="simtag" type="text" placeholder="Es. Area: A1 oppure Articolo: A100">
+  <button id="simula" type="button" class="sec">Simula lettura</button>
+</details>
+
+<div id="riepilogo"></div>
+<div id="log"></div>
+
+<script>
+// ===== CONFIGURAZIONE =====
+// Se la pagina gira dentro Apps Script, scrivere qui l'URL /exec per non doverlo inserire a mano.
+var URL_DEFAULT = '';
+
+var CAMPI = ['Fornitore', 'Articolo', 'Descrizione', 'Lotto', 'Scadenza', 'Area', 'SSCC', 'Quantita'];
+
+// Missioni di esempio, usate se il foglio "Missioni" non è raggiungibile
+var MISSIONI_DEMO = [
+  { id: 'ORD1-1', ordine: 'ORD1', cliente: 'Cliente Demo', area: 'A1', fornitore: 'ACME', articolo: 'A100', descrizione: 'Vite M6 zincata',    lotto: 'L2026', scadenza: '', sscc: '100000000000000011', quantita: 4,  richiesta: '4' },
+  { id: 'ORD1-2', ordine: 'ORD1', cliente: 'Cliente Demo', area: 'B3', fornitore: 'ACME', articolo: 'B220', descrizione: 'Rondella 8 mm',      lotto: '',      scadenza: '', sscc: '100000000000000028', quantita: 12, richiesta: '12' },
+  { id: 'ORD1-3', ordine: 'ORD1', cliente: 'Cliente Demo', area: 'C2', fornitore: 'ACME', articolo: 'C305', descrizione: 'Dado autobloccante', lotto: '',      scadenza: '', sscc: '100000000000000035', quantita: null, richiesta: '' }
+];
+
+// ===== STATO =====
+var missioni = [], idx = 0, fase = 'IDLE';   // IDLE, UBI, ART, QTA
+var tTurno = 0, tMissione = 0;
+var conta = { ok: 0, err: 0, anom: 0 };
+var nfcAttivo = false;
+
+var logEl = document.getElementById('log');
+var urlEl = document.getElementById('url');
+var istrEl = document.getElementById('istr');
+function log(t) { logEl.textContent = t + '\n' + logEl.textContent; }
+function $(id) { return document.getElementById(id); }
+
+$('stato').textContent =
+  'Stato JavaScript: ATTIVO\n' +
+  'HTTPS: ' + (window.isSecureContext ? 'si' : 'NO (Web NFC non funziona)') + '\n' +
+  'Web NFC: ' + (('NDEFReader' in window) ? 'disponibile' : 'NON disponibile (usare Chrome su Android)') + '\n' +
+  'Sintesi vocale: ' + (('speechSynthesis' in window) ? 'disponibile' : 'NON disponibile') + '\n' +
+  'Riconoscimento vocale: ' + ((window.SpeechRecognition || window.webkitSpeechRecognition) ? 'disponibile' : 'NON disponibile (si digita la quantità)');
+
+urlEl.value = URL_DEFAULT;
+try {
+  urlEl.value = localStorage.getItem('urlSheet') || URL_DEFAULT;
+  $('allievo').value = localStorage.getItem('allievo') || '';
+} catch (e) {}
+
+function urlValido() {
+  var u = urlEl.value.trim();
+  return u.indexOf('https://script.google.com/') === 0 && u.slice(-5) === '/exec';
+}
+
+// ===== LETTURA TAG (logica ereditata dalla v7) =====
+function analizza(testo) {
+  var r = {};
+  var parti = testo.split(/\r?\n|\||;/);
+  for (var i = 0; i < parti.length; i++) {
+    var parte = parti[i].trim();
+    if (!parte) continue;
+    for (var c = 0; c < CAMPI.length; c++) {
+      var nome = CAMPI[c].replace('Quantita', 'Quantit[aà]');
+      var re = new RegExp('^' + nome + '(?:\\s*[:=\\-]\\s*|\\s+)(.*)$', 'i');
+      var m = parte.match(re);
+      if (m) { r[CAMPI[c].toLowerCase()] = m[1].trim(); break; }
+    }
+  }
+  return r;
+}
+function analizzaTesti(testi) {
+  var campi = analizza(testi.join('\n'));
+  if (Object.keys(campi).length === 0) {
+    var voci = testi.length > 1 ? testi : testi.join('').split(/\r?\n|\||;/);
+    for (var i = 0; i < voci.length && i < CAMPI.length; i++) {
+      campi[CAMPI[i].toLowerCase()] = voci[i].trim();
+    }
+  }
+  return campi;
+}
+
+// ===== INVIO AL FOGLIO =====
+function inviaGrezzo(q) {
+  if (!urlValido()) return;
+  var img = new Image();
+  img.src = urlEl.value.trim() + '?' + q;
+}
+function inviaLettura(uid, campi, raw) {   // registro storico "Letture", come nella v7
+  var q = 'uid=' + encodeURIComponent(uid) + '&raw=' + encodeURIComponent(raw);
+  for (var k in campi) { q += '&' + k + '=' + encodeURIComponent(campi[k]); }
+  inviaGrezzo(q);
+}
+function inviaEsito(faseLog, atteso, letto, esito) {
+  var m = missioni[idx] || { id: '-' };
+  var sec = Math.round((Date.now() - tMissione) / 1000);
+  inviaGrezzo('azione=esito' +
+    '&allievo=' + encodeURIComponent($('allievo').value.trim() || 'ANONIMO') +
+    '&missione=' + encodeURIComponent(m.id) +
+    '&fase=' + encodeURIComponent(faseLog) +
+    '&atteso=' + encodeURIComponent(atteso) +
+    '&letto=' + encodeURIComponent(letto) +
+    '&esito=' + encodeURIComponent(esito) +
+    '&secondi=' + sec);
+}
+
+// ===== VOCE =====
+function codiceParlato(c) { return String(c).split('').join(' '); }
+function parla(testo) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(testo);
+  u.lang = 'it-IT';
+  u.rate = parseFloat($('velocita').value) || 1;
+  var voci = window.speechSynthesis.getVoices();
+  for (var i = 0; i < voci.length; i++) {
+    if (voci[i].lang && voci[i].lang.toLowerCase().indexOf('it') === 0) { u.voice = voci[i]; break; }
+  }
+  window.speechSynthesis.speak(u);
+}
+
+// ===== NUMERI A VOCE =====
+var PAROLE = { zero: 0, uno: 1, una: 1, un: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9,
+  dieci: 10, undici: 11, dodici: 12, tredici: 13, quattordici: 14, quindici: 15, sedici: 16,
+  diciassette: 17, diciotto: 18, diciannove: 19, cento: 100 };
+(function () {
+  var unita = ['', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove'];
+  var decine = [['venti', 'vent', 20], ['trenta', 'trent', 30], ['quaranta', 'quarant', 40], ['cinquanta', 'cinquant', 50],
+                ['sessanta', 'sessant', 60], ['settanta', 'settant', 70], ['ottanta', 'ottant', 80], ['novanta', 'novant', 90]];
+  decine.forEach(function (d) {
+    PAROLE[d[0]] = d[2];
+    for (var u = 1; u < 10; u++) {
+      var base = (u === 1 || u === 8) ? d[1] : d[0];   // ventuno, ventotto, ventitre...
+      PAROLE[base + unita[u]] = d[2] + u;
+      if (u === 3) PAROLE[base + 'tré'] = d[2] + 3;
+    }
+  });
+})();
+function parseNumero(testo) {
+  var m = testo.match(/\d+/);
+  if (m) return parseInt(m[0], 10);
+  var tok = testo.toLowerCase().replace(/[^a-zàèéìòù\s]/g, '').split(/\s+/);
+  var tot = 0, trovato = false;
+  for (var i = 0; i < tok.length; i++) {
+    if (PAROLE.hasOwnProperty(tok[i])) {
+      trovato = true;
+      if (PAROLE[tok[i]] === 100) tot = (tot || 1) * 100; else tot += PAROLE[tok[i]];
+    }
+  }
+  return trovato ? tot : null;
+}
+
+// ===== VISUALIZZAZIONE =====
+function mostraIstr(testo, dettaglio, stato) {
+  istrEl.className = stato || '';
+  istrEl.textContent = testo;
+  if (dettaglio) { var s = document.createElement('small'); s.textContent = dettaglio; istrEl.appendChild(s); }
+}
+function lampeggia(classe) {
+  istrEl.className = classe;
+  setTimeout(function () { istrEl.className = ''; }, 1300);
+}
+function mostraScheda() {
+  var el = $('scheda'); el.textContent = '';
+  var m = missioni[idx];
+  if (!m || fase === 'IDLE' || $('mostra').value !== '1') return;
+  var tab = document.createElement('table');
+  function riga(voci) {
+    var tr = document.createElement('tr');
+    voci.forEach(function (v) {
+      var td = document.createElement('td');
+      td.colSpan = 6 / voci.length;
+      var et = document.createElement('small'); et.textContent = v[0];
+      var val = document.createElement('b'); val.textContent = v[1] || '-';
+      td.appendChild(et); td.appendChild(val); tr.appendChild(td);
+    });
+    tab.appendChild(tr);
+  }
+  riga([['Ordine', m.ordine], ['Cliente', m.cliente]]);
+  riga([['Area', m.area], ['Articolo', m.articolo], ['Merce richiesta', m.richiesta]]);
+  riga([['Descrizione', m.descrizione], ['Lotto', m.lotto]]);
+  riga([['SSCC', m.sscc], ['Scadenza', m.scadenza]]);
+  el.appendChild(tab);
+}
+function aggiornaAvanzamento() {
+  $('avanz').textContent = 'Missione ' + (idx + 1) + ' di ' + missioni.length +
+    '  -  corrette ' + conta.ok + ', errori ' + conta.err + ', anomalie ' + conta.anom;
+}
+
+// ===== FLUSSO MISSIONI =====
+function testoFase() {
+  var m = missioni[idx];
+  var cosa = (m.quantita !== null ? 'Preleva ' + m.quantita + ' pezzi, ' : 'Preleva ') + 'articolo ' + codiceParlato(m.articolo);
+  if (fase === 'UBI') return {
+    voce: 'Missione ' + (idx + 1) + ' di ' + missioni.length + '. Vai in area ' + codiceParlato(m.area) +
+          '. ' + cosa + '. Leggi il tag ubicazione.',
+    video: 'Vai in area ' + m.area, sotto: 'Leggi il tag ubicazione'
+  };
+  if (fase === 'ART') return {
+    voce: 'Ubicazione confermata. Leggi il tag della merce, articolo ' + codiceParlato(m.articolo) + '.',
+    video: 'Leggi il tag della merce', sotto: 'Articolo ' + m.articolo + (m.sscc ? ' - SSCC ' + m.sscc : '')
+  };
+  return {
+    voce: 'Articolo confermato. Quanti pezzi hai prelevato?',
+    video: 'Dichiara la quantità', sotto: 'Detta il numero o digitalo e conferma'
+  };
+}
+function presenta() {
+  var t = testoFase();
+  mostraIstr($('mostra').value === '1' ? t.video : 'Ascolta l\'istruzione', $('mostra').value === '1' ? t.sotto : '', '');
+  $('qta').style.display = (fase === 'QTA') ? 'block' : 'none';
+  if (fase === 'QTA') { $('quantita').value = ''; $('quantita').focus(); }
+  mostraScheda();
+  aggiornaAvanzamento();
+  parla(t.voce);
+}
+function inizioMissione() {
+  fase = 'UBI';
+  tMissione = Date.now();
+  presenta();
+}
+function prossima() {
+  idx++;
+  if (idx >= missioni.length) { fineTurno(); return; }
+  setTimeout(inizioMissione, 1400);
+}
+function errore(faseLog, atteso, letto, msgVoce, msgVideo) {
+  conta.err++;
+  inviaEsito(faseLog, atteso, letto, 'ERRORE');
+  mostraIstr(msgVideo, 'Riprova', 'ko');
+  parla(msgVoce);
+  aggiornaAvanzamento();
+  setTimeout(function () { if (fase !== 'IDLE') { presenta(); } }, 2600);
+}
+
+function gestisciLettura(campi, raw) {
+  if (fase === 'IDLE') return;
+  var m = missioni[idx];
+  var primo = (raw.split(/\r?\n|\||;/)[0] || '').trim();
+  var norm = function (s) { return String(s || '').trim().toUpperCase().replace(/\s+/g, ''); };
+
+  if (fase === 'UBI') {
+    var letto = campi.area || primo;
+    if (campi.area === undefined && campi.fornitore !== undefined && Object.keys(campi).length > 1 && !campi.area) letto = primo;
+    if (norm(letto) === norm(m.area)) {
+      inviaEsito('UBICAZIONE', m.area, letto, 'OK');
+      lampeggia('ok'); fase = 'ART';
+      setTimeout(presenta, 900);
+    } else {
+      errore('UBICAZIONE', m.area, letto, 'Ubicazione errata. Vai in area ' + codiceParlato(m.area) + '.', 'Ubicazione errata');
+    }
+  } else if (fase === 'ART') {
+    // Se il tag contiene l'SSCC si confronta quello (identifica il collo), altrimenti l'articolo
+    var usaSscc = !!(campi.sscc && m.sscc);
+    var atteso = usaSscc ? m.sscc : m.articolo;
+    var lettoA = usaSscc ? campi.sscc : (campi.articolo || primo);
+    if (norm(lettoA) === norm(atteso)) {
+      inviaEsito(usaSscc ? 'SSCC' : 'ARTICOLO', atteso, lettoA, 'OK');
+      lampeggia('ok');
+      if (m.quantita !== null) { fase = 'QTA'; setTimeout(presenta, 900); }
+      else { prelievoCompleto('', ''); }
+    } else {
+      errore(usaSscc ? 'SSCC' : 'ARTICOLO', atteso, lettoA, 'Merce errata. Cerca l\'articolo ' + codiceParlato(m.articolo) + '.', 'Merce errata');
+    }
+  } else if (fase === 'QTA') {
+    var q = campi.quantita !== undefined ? parseInt(campi.quantita, 10) : parseInt(primo, 10);
+    if (isNaN(q)) { errore('QUANTITA', String(m.quantita), primo, 'Tag non valido per la quantità.', 'Tag non valido'); return; }
+    confermaQuantita(q);
+  }
+}
+
+function prelievoCompleto(q, dettaglio) {
+  conta.ok++;
+  fase = 'WAIT';
+  $('qta').style.display = 'none';
+  mostraIstr('Prelievo registrato', dettaglio, 'ok');
+  parla('Prelievo registrato.');
+  aggiornaAvanzamento();
+  prossima();
+}
+
+function confermaQuantita(q) {
+  if (fase !== 'QTA') return;
+  var m = missioni[idx];
+  if (q === m.quantita) {
+    inviaEsito('QUANTITA', String(m.quantita), String(q), 'OK');
+    prelievoCompleto(String(q), q + ' pezzi');
+  } else {
+    errore('QUANTITA', String(m.quantita), String(q), 'Quantità errata. Ripeti la quantità.', 'Quantità errata (' + q + ')');
+  }
+}
+
+function segnalaAnomalia() {
+  if (fase === 'IDLE' || fase === 'WAIT') return;
+  var m = missioni[idx];
+  conta.anom++;
+  inviaEsito('ANOMALIA', m.area + ' / ' + m.articolo, 'Merce mancante', 'ANOMALIA');
+  fase = 'WAIT';
+  $('qta').style.display = 'none';
+  mostraIstr('Anomalia registrata', 'Passo alla missione successiva', '');
+  parla('Anomalia registrata. Passo alla missione successiva.');
+  aggiornaAvanzamento();
+  prossima();
+}
+
+function fineTurno() {
+  fase = 'IDLE';
+  $('qta').style.display = 'none';
+  $('scheda').textContent = '';
+  $('ripeti').disabled = true; $('anomalia').disabled = true; $('avvia').disabled = false;
+  var tot = Math.round((Date.now() - tTurno) / 1000);
+  var min = Math.floor(tot / 60), sec = tot % 60;
+  var testo = 'Turno concluso. ' + conta.ok + ' prelievi corretti, ' + conta.err + ' errori, ' + conta.anom + ' anomalie. Tempo totale ' + min + ' minuti e ' + sec + ' secondi.';
+  mostraIstr('Turno concluso', '', 'ok');
+  var r = $('riepilogo'); r.style.display = 'block'; r.textContent = '';
+  var b = document.createElement('b'); b.textContent = 'Riepilogo turno';
+  var p = document.createElement('div');
+  p.textContent = 'Prelievi corretti: ' + conta.ok + ' - Errori: ' + conta.err + ' - Anomalie: ' + conta.anom + ' - Tempo: ' + min + ' min ' + sec + ' s';
+  r.appendChild(b); r.appendChild(p);
+  inviaGrezzo('azione=esito&allievo=' + encodeURIComponent($('allievo').value.trim() || 'ANONIMO') +
+    '&missione=RIEPILOGO&fase=FINE&atteso=' + missioni.length + '&letto=' + conta.ok +
+    '&esito=' + encodeURIComponent('Errori ' + conta.err + ' / Anomalie ' + conta.anom) + '&secondi=' + tot);
+  parla(testo);
+}
+
+// ===== CARICAMENTO MISSIONI (dal foglio, con ripiego sui dati di esempio) =====
+function caricaMissioni(fatto) {
+  if (!urlValido()) { log('URL non impostato: uso le missioni di esempio'); fatto(MISSIONI_DEMO.slice()); return; }
+  var concluso = false;
+  var s = document.createElement('script');
+  window.cbMissioni = function (d) {
+    if (concluso) return; concluso = true;
+    if (d && d.length) { log('Missioni caricate dal foglio: ' + d.length); fatto(d); }
+    else { log('Foglio Missioni vuoto: uso le missioni di esempio'); fatto(MISSIONI_DEMO.slice()); }
+  };
+  s.onerror = function () { if (concluso) return; concluso = true; log('Foglio non raggiungibile: uso le missioni di esempio'); fatto(MISSIONI_DEMO.slice()); };
+  setTimeout(function () { if (concluso) return; concluso = true; log('Nessuna risposta dal foglio: uso le missioni di esempio'); fatto(MISSIONI_DEMO.slice()); }, 8000);
+  s.src = urlEl.value.trim() + '?azione=missioni&callback=cbMissioni';
+  document.body.appendChild(s);
+}
+
+// ===== NFC =====
+function avviaNFC() {
+  if (nfcAttivo) return;
+  if (!('NDEFReader' in window)) { log('Web NFC non disponibile: uso il simulatore tag.'); return; }
+  var lettore = new NDEFReader();
+  lettore.onreadingerror = function () { log('Tag rilevato ma non leggibile'); };
+  lettore.onreading = function (ev) {
+    var testi = [];
+    for (var i = 0; i < ev.message.records.length; i++) {
+      var rec = ev.message.records[i];
+      if (rec.recordType === 'text') testi.push(new TextDecoder(rec.encoding || 'utf-8').decode(rec.data));
+    }
+    var raw = testi.join('\n');
+    var campi = analizzaTesti(testi);
+    var uid = (ev.serialNumber || '').replace(/:/g, '').toUpperCase() || 'SENZA_UID';
+    log('Letto: uid=' + uid + ' | ' + raw.replace(/\n/g, ' / '));
+    inviaLettura(uid, campi, raw);
+    gestisciLettura(campi, raw);
+  };
+  lettore.scan().then(function () { nfcAttivo = true; log('NFC in ascolto'); })
+    .catch(function (e) { log('Errore NFC: ' + e); });
+}
+
+// ===== EVENTI =====
+$('salva').onclick = function () {
+  if (!urlValido()) { log('URL NON VALIDO: deve iniziare con https://script.google.com/ e finire con /exec'); return; }
+  try { localStorage.setItem('urlSheet', urlEl.value.trim()); } catch (e) {}
+  log('URL salvato');
+};
+
+$('avvia').onclick = function () {
+  try { localStorage.setItem('allievo', $('allievo').value.trim()); } catch (e) {}
+  parla(' ');                       // sblocca la voce con il tocco dell'utente
+  avviaNFC();
+  $('avvia').disabled = true;
+  $('riepilogo').style.display = 'none';
+  mostraIstr('Carico le missioni...', '', '');
+  caricaMissioni(function (elenco) {
+    missioni = elenco; idx = 0; conta = { ok: 0, err: 0, anom: 0 };
+    tTurno = Date.now();
+    $('ripeti').disabled = false; $('anomalia').disabled = false;
+    inizioMissione();
+  });
+};
+
+$('ripeti').onclick = function () { if (fase === 'UBI' || fase === 'ART' || fase === 'QTA') presenta(); };
+$('anomalia').onclick = segnalaAnomalia;
+$('mostra').onchange = function () { if (fase !== 'IDLE' && fase !== 'WAIT') presenta(); };
+
+$('confQta').onclick = function () {
+  var q = parseInt($('quantita').value, 10);
+  if (isNaN(q)) { parla('Digita la quantità.'); return; }
+  confermaQuantita(q);
+};
+
+$('dettaQta').onclick = function () {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { log('Riconoscimento vocale non disponibile: digita la quantità.'); return; }
+  if (fase !== 'QTA') return;
+  window.speechSynthesis.cancel();
+  var rec = new SR();
+  rec.lang = 'it-IT'; rec.interimResults = false; rec.maxAlternatives = 1;
+  rec.onresult = function (ev) {
+    var detto = ev.results[0][0].transcript;
+    var n = parseNumero(detto);
+    log('Detto: "' + detto + '" -> ' + (n === null ? 'non riconosciuto' : n));
+    if (n === null) { parla('Non ho capito. Ripeti la quantità.'); return; }
+    $('quantita').value = n;
+    confermaQuantita(n);
+  };
+  rec.onerror = function (e) { log('Errore riconoscimento: ' + e.error); };
+  rec.start();
+  log('In ascolto della quantità...');
+};
+
+$('simula').onclick = function () {
+  var t = $('simtag').value.trim();
+  if (!t) return;
+  var campi = analizzaTesti([t]);
+  log('Simulato: ' + t);
+  gestisciLettura(campi, t);
+  $('simtag').value = '';
+};
+
+if ('speechSynthesis' in window) { window.speechSynthesis.getVoices(); }
+</script>
+</body>
+</html>
