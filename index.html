@@ -44,6 +44,7 @@
   td { border: 1px solid var(--bordo); padding: .5rem; vertical-align: top; word-break: break-word; }
   td small { display: block; color: var(--tenue); font-size: .75rem; }
   td b { font-size: 1.15rem; }
+  td b.piccolo { font-size: 1rem; }
 
   #quantita { margin-top: .4rem; }
   #riepilogo { background: var(--carta); border: 2px solid var(--attesa); border-radius: 8px; padding: .8rem 1rem; margin: .8rem 0; display: none; }
@@ -57,7 +58,7 @@
 <details>
   <summary>Impostazioni</summary>
   <label for="url">URL Apps Script (termina con /exec)</label>
-  <input id="url" type="url" placeholder="https://script.google.com/macros/s/AKfycbx-HB-VBwDNI0egJ5lXhLqXKW8oEkBWYqtnLp79dS9j9gHXtgz6yC8m-AqYBR5UDUY-lA/exec">
+  <input id="url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
   <button id="salva" type="button" class="sec">Salva URL</button>
   <div class="riga2">
     <div>
@@ -144,7 +145,7 @@ $('stato').textContent =
 
 urlEl.value = URL_DEFAULT;
 try {
-  urlEl.value = localStorage.getItem('urlSheet') || URL_DEFAULT;
+  urlEl.value = URL_DEFAULT || localStorage.getItem('urlSheet') || '';
   $('allievo').value = localStorage.getItem('allievo') || '';
 } catch (e) {}
 
@@ -272,14 +273,15 @@ function mostraScheda() {
       td.colSpan = 6 / voci.length;
       var et = document.createElement('small'); et.textContent = v[0];
       var val = document.createElement('b'); val.textContent = v[1] || '-';
+      if (v[2]) val.className = v[2];
       td.appendChild(et); td.appendChild(val); tr.appendChild(td);
     });
     tab.appendChild(tr);
   }
   riga([['Ordine', m.ordine], ['Cliente', m.cliente]]);
-  riga([['Area', m.area], ['Articolo', m.articolo], ['Merce richiesta', m.richiesta]]);
-  riga([['Descrizione', m.descrizione], ['Lotto', m.lotto]]);
-  riga([['SSCC', m.sscc], ['Scadenza', m.scadenza]]);
+  riga([['Area', m.area], ['Articolo', m.articolo], ['Lotto', m.lotto]]);
+  riga([['Descrizione', m.descrizione], ['Merce richiesta', m.richiesta]]);
+  riga([['SSCC', m.sscc, 'piccolo'], ['Scadenza', m.scadenza]]);
   el.appendChild(tab);
 }
 function aggiornaAvanzamento() {
