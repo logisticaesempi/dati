@@ -45,6 +45,8 @@
   td small { display: block; color: var(--tenue); font-size: .75rem; }
   td b { font-size: 1.15rem; }
   td b.piccolo { font-size: 1rem; }
+  td.rosso { background: var(--ko); color: #fff; border-color: var(--ko); }
+  td.rosso small { color: #fff; }
 
   #quantita { margin-top: .4rem; }
   #riepilogo { background: var(--carta); border: 2px solid var(--attesa); border-radius: 8px; padding: .8rem 1rem; margin: .8rem 0; display: none; }
@@ -274,6 +276,7 @@ function mostraScheda() {
       var et = document.createElement('small'); et.textContent = v[0];
       var val = document.createElement('b'); val.textContent = v[1] || '-';
       if (v[2]) val.className = v[2];
+      if (v[3]) td.className = 'rosso';
       td.appendChild(et); td.appendChild(val); tr.appendChild(td);
     });
     tab.appendChild(tr);
@@ -281,7 +284,8 @@ function mostraScheda() {
   riga([['Ordine', m.ordine], ['Cliente', m.cliente]]);
   riga([['Area', m.area], ['Articolo', m.articolo], ['Lotto', m.lotto]]);
   riga([['Descrizione', m.descrizione], ['Merce richiesta', m.richiesta]]);
-  riga([['SSCC', m.sscc, 'piccolo'], ['Scadenza', m.scadenza]]);
+  var domani = (m.scadenza || '').toLowerCase().indexOf('domani') !== -1;
+  riga([['SSCC', m.sscc, 'piccolo'], ['Scadenza', m.scadenza, '', domani]]);
   el.appendChild(tab);
 }
 function aggiornaAvanzamento() {
