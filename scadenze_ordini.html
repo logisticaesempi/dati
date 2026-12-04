@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scadenze ordini</title>
+<style>
+  :root{
+    --bg:#eef1f4; --ink:#14202b; --mute:#5b6b79; --line:#c9d2da; --card:#ffffff;
+    --warn:#f2b01e; --bad:#c8352b; --ok:#2e7d4f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Segoe UI",Roboto,Arial,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:16px}
+  h1{font-size:1.5rem;margin:0 0 4px}
+  .sub{color:var(--mute);margin:0 0 16px}
+  .scan{display:flex;gap:8px}
+  #cmd{flex:1;font-size:1.25rem;padding:14px;border:2px solid var(--ink);border-radius:6px;background:#fff}
+  #cmd:focus{outline:3px solid var(--warn)}
+  button{font-size:1rem;padding:0 18px;border:0;border-radius:6px;background:var(--ink);color:#fff;cursor:pointer}
+  .opts{display:flex;gap:12px;align-items:center;margin:12px 0;color:var(--mute)}
+  .opts input,.opts select{padding:6px;font-size:1rem}
+  .opts input{width:64px}
+  #stato{margin:12px 0;font-weight:600}
+  .riga{display:grid;grid-template-columns:8px 1fr auto;gap:12px;background:var(--card);
+        border:1px solid var(--line);border-radius:6px;margin-bottom:8px;overflow:hidden}
+  .riga .bar{background:var(--warn)}
+  .riga.scaduto .bar{background:var(--bad)}
+  .riga .main{padding:10px 0}
+  .riga .ord{font-weight:700}
+  .riga .art{color:var(--mute)}
+  .riga .when{padding:10px 14px;text-align:right;font-weight:700}
+  .riga.scaduto .when{color:var(--bad)}
+  .vuoto{padding:16px;background:var(--card);border:1px dashed var(--line);border-radius:6px;color:var(--ok);font-weight:600}
+  @media (prefers-color-scheme: dark){
+    :root{--bg:#10171d;--ink:#e8edf1;--mute:#93a3b1;--line:#2b3946;--card:#18222b}
+    #cmd{background:#18222b;color:var(--ink);border-color:var(--ink)}
+    button{background:var(--ink);color:#10171d}
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scadenze ordini</h1>
+  <p class="sub">Premi Invio per leggere il foglio Google. Ogni ordine compare una sola volta, con le righe di merce in scadenza.</p>
+
+  <div class="scan">
+    <input id="cmd" type="text" autofocus autocomplete="off" placeholder="Premi Invio per aggiornare">
+    <button id="go" type="button">Leggi</button>
+  </div>
+
+  <div class="opts">
+    <label>Vista
+      <select id="modo">
+        <option value="oggi" selected>Solo scadenze di oggi</option>
+        <option value="soglia">Scaduti + entro soglia</option>
+      </select>
+    </label>
+    <label>Soglia (giorni) <input id="giorni" type="number" min="0" value="3"></label>
+  </div>
+
+  <div id="stato"></div>
+  <div id="elenco"></div>
+</main>
+
+<script>
+/* ===== CONFIGURAZIONE ===== */
+// 1) Nel foglio Google: File > Condividi > Pubblica sul web > scegli il foglio > formato CSV > Pubblica
+// 2) Incolla qui sotto il link generato. Se lasci vuoto, usa dati di prova.
+const URL_CSV = "";
+
+// Nomi delle colonne nella riga di intestazione del foglio
+const COL_ORDINE   = "Ordine";
+const COL_ARTICOLO = "Articolo";
+const COL_SCADENZA = "Scadenza";   // formato gg/mm/aaaa oppure aaaa-mm-gg
+/* ========================== */
+
+const DEMO = `Ordine,Articolo,Scadenza
+ORD-1001,Pallet acqua 1.5L,${giorno(-2)}
+ORD-1002,Cartoni pasta 500g,${giorno(1)}
+ORD-1003,Scatole viti M6,${giorno(3)}
+ORD-1004,Bancali latte UHT,${giorno(10)}
+ORD-1005,Rotoli etichette,${giorno(30)}`;
+
+function giorno(delta){
+  const d = new Date(); d.setDate(d.getDate()+delta);
+  return d.toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"});
+}
+
+function parseCSV(testo){
+  const righe=[]; let r=[],c="",q=false;
+  for(let i=0;i<testo.length;i++){
+    const ch=testo[i];
+    if(q){
+      if(ch==='"'&&testo[i+1]==='"'){c+='"';i++}
+      else if(ch==='"'){q=false}
+      else c+=ch;
+    } else if(ch==='"'){q=true}
+    else if(ch===","){r.push(c);c=""}
+    else if(ch==="\n"||ch==="\r"){
+      if(ch==="\r"&&testo[i+1]==="\n")i++;
+      r.push(c);c="";righe.push(r);r=[];
+    } else c+=ch;
+  }
+  if(c!==""||r.length){r.push(c);righe.push(r)}
+  return righe.filter(x=>x.some(v=>v.trim()!==""));
+}
+
+function parseData(s){
+  s=(s||"").trim();
+  let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if(m) return new Date(+m[3],+m[2]-1,+m[1]);
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+  return null;
+}
+
+async function leggi(){
+  const stato=document.getElementById("stato");
+  const elenco=document.getElementById("elenco");
+  const modo=document.getElementById("modo").value;
+  const soglia=Math.max(0,parseInt(document.getElementById("giorni").value,10)||0);
+  stato.textContent="Lettura in corso…"; elenco.innerHTML="";
+  try{
+    let testo=DEMO;
+    if(URL_CSV){
+      const resp=await fetch(URL_CSV+(URL_CSV.includes("?")?"&":"?")+"t="+Date.now());
+      if(!resp.ok) throw new Error("Risposta "+resp.status);
+      testo=await resp.text();
+    }
+    const righe=parseCSV(testo);
+    const head=righe.shift().map(h=>h.trim());
+    const iO=head.indexOf(COL_ORDINE), iA=head.indexOf(COL_ARTICOLO), iS=head.indexOf(COL_SCADENZA);
+    if(iO<0||iA<0||iS<0) throw new Error("Colonne non trovate. Servono: "+[COL_ORDINE,COL_ARTICOLO,COL_SCADENZA].join(", "));
+
+    const oggi=new Date(); oggi.setHours(0,0,0,0);
+    const lista=righe.map(r=>{
+      const d=parseData(r[iS]);
+      return d?{ordine:r[iO],articolo:r[iA],data:d,delta:Math.round((d-oggi)/86400000)}:null;
+    }).filter(x=>x&&(modo==="oggi"?x.delta===0:x.delta<=soglia)).sort((a,b)=>a.data-b.data);
+
+    const gruppi={};
+    lista.forEach(x=>{(gruppi[x.ordine]=gruppi[x.ordine]||[]).push(x)});
+    const ordini=Object.keys(gruppi).map(k=>({ordine:k,righe:gruppi[k],
+      delta:Math.min(...gruppi[k].map(r=>r.delta))})).sort((a,b)=>a.delta-b.delta);
+
+    stato.textContent=(URL_CSV?"":"Modalità prova (nessun foglio collegato). ")+
+      (modo==="oggi"?ordini.length+" ordini con merce in scadenza oggi ("+oggi.toLocaleDateString("it-IT")+")."
+                    :ordini.length+" ordini con merce in scadenza entro "+soglia+" giorni (scaduti inclusi).");
+    if(!ordini.length){elenco.innerHTML='<div class="vuoto">Nessun ordine in scadenza per questa vista.</div>';return}
+    ordini.forEach(o=>{
+      const el=document.createElement("div");
+      el.className="riga"+(o.delta<0?" scaduto":"");
+      const quando=o.delta<0?"Scaduto da "+(-o.delta)+" gg":o.delta===0?"Scade oggi":"Tra "+o.delta+" gg";
+      el.innerHTML='<div class="bar"></div><div class="main"><div class="ord"></div><div class="righe"></div></div><div class="when"></div>';
+      el.querySelector(".ord").textContent=o.ordine+" ("+o.righe.length+(o.righe.length===1?" riga":" righe")+" in scadenza)";
+      el.querySelector(".when").textContent=quando;
+      const box=el.querySelector(".righe");
+      o.righe.forEach(r=>{
+        const d=document.createElement("div");
+        d.className="art";
+        d.textContent="• "+r.articolo+" – "+r.data.toLocaleDateString("it-IT");
+        box.appendChild(d);
+      });
+      elenco.appendChild(el);
+    });
+  }catch(e){
+    stato.textContent="Errore: "+e.message;
+  }
+}
+
+const cmd=document.getElementById("cmd");
+cmd.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();cmd.value="";leggi()}});
+document.getElementById("go").addEventListener("click",leggi);
+</script>
+</body>
+</html>
